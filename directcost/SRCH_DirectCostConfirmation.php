@@ -168,8 +168,8 @@ $queryX = " Select productcosting.productcosting_id, productcosting.productcosti
 	" Date_Format(productcosting.productcosting_costingdate,'%d/%m/%Y') as costingDate, " .
 	" productcosting.Item_Code, items.Item_Description, productcosting.productcosting_scenario, productcosting.productcosting_revision, " .
 	" productcosting.Currency_Code, ifnull(productcosting.productcosting_status,'') as productcosting_status, " .
-	" ifnull(productcosting.productcosting_approvedby,'') as approvedBy, " .
-	" ifnull(Date_Format(productcosting.productcosting_approveddate,'%d/%m/%Y %H:%i'),'') as approvedDate, " .
+	" ifnull(productcosting.productcosting_confirmed,0) as productcosting_confirmed, " .
+	" ifnull(productcosting.productcosting_confirmedBy,'') as confirmedBy, " .
 	" ifnull(productcosting.productcosting_createdby,'') as createdBy, productcosting.productcosting_remark, " .
 	" productcosting.related_jobcardId, Scmixer.Scmixer_reference, ifNull(Scmixer.isLinked_Scmixer,0) as isLinked_Scmixer, Scmixer.isLinkedCount_Scmixer, " .
 	" ifnull(Scmixer.Scmixer_PaperJobCardNumber,'') as Scmixer_PaperJobCardNumber, ifnull(Scmixer.projectCode,'') as projectCode, " .
@@ -189,8 +189,8 @@ if ($PReff != '')
 	$queryX .= " and (productcosting.productcosting_reference like '%$PReff%' or Scmixer.Scmixer_reference like '%$PReff%' " .
 		" or Scmixer.Scmixer_PaperJobCardNumber like '%$PReff%' or productcosting.Item_Code like '%$PReff%' " .
 		" or items.Item_Description like '%$PReff%' or productcosting.productcosting_scenario like '%$PReff%') ";
-if ($PRef == '1') $queryX .= " and productcosting.productcosting_status = 'APPROVED' ";
-else if ($PRef == '2') $queryX .= " and productcosting.productcosting_status = 'DRAFT' ";
+if ($PRef == '1') $queryX .= " and ifnull(productcosting.productcosting_confirmed,0) = 1 ";
+else if ($PRef == '2') $queryX .= " and ifnull(productcosting.productcosting_confirmed,0) = 0 ";
 if ($NO_RESTRICTIONS != 1 && $ShowTransaction != 1)
 	$queryX .= " and Upper(productcosting.productcosting_createdby) = Upper('$useraccount') ";
 $queryX .= " ORDER BY productcosting.productcosting_costingdate desc, productcosting.productcosting_id desc ";
@@ -250,9 +250,8 @@ $dash = '&mdash;';
 $rowIndx = 0;
 foreach ($pageRows as $row) {
 	$costingId = (int)$row['productcosting_id'];
-	$status    = strtoupper($row['productcosting_status']);
-	$confirmed = ($status == 'APPROVED') ? 1 : 0;
-	$isDraft   = ($status == 'DRAFT');
+	$confirmed = ((int)$row['productcosting_confirmed'] == 1) ? 1 : 0;   // productcosting_confirmed
+	$isDraft   = ($confirmed == 0);   // not confirmed yet
 	$jobcardRef = dcc_jobcard_ref($row['Scmixer_reference'], $row['isLinked_Scmixer'], $row['isLinkedCount_Scmixer']);
 
 	// the job card is taken by a semi-finished production sheet: posted (reference) or picked in a pending one
@@ -284,8 +283,7 @@ foreach ($pageRows as $row) {
 
 	if ($show('dcconfstatus')) {
 		if ($confirmed == 1) $pill = $pillConfirmed;
-		else if ($isDraft) $pill = $pillUnconfirmed;
-		else $pill = "<span class='pa-pill'><span class='pa-pill-dot'></span>" . dcc_h($row['productcosting_status']) . "</span>";
+		else $pill = $pillUnconfirmed;
 		echo "<td class='text-alignment'><div class='pa-status-stack'>$pill</div></td>";
 		echo "<td class='text-alignment'>";
 		// switch: draft or confirmed only; a confirmed one whose job card is used in Semi-Finished stays confirmed
@@ -305,7 +303,7 @@ foreach ($pageRows as $row) {
 		} else {
 			$note = '';
 			if ($confirmed == 1 && $isUsed) $note = "(" . $lbl('dcconfused') . ")";
-			else if ($row['approvedBy'] != '') $note = "(By " . dcc_h($row['approvedBy']) . ")";
+			else if ($row['confirmedBy'] != '') $note = "(By " . dcc_h($row['confirmedBy']) . ")";
 			if ($note != '') echo "<span class='pa-decision-note'>$note</span>";
 		}
 		echo "</td>";
@@ -321,8 +319,7 @@ foreach ($pageRows as $row) {
 	echo "<div><div class='k'>" . $lbl('dcconfrevision') . "</div><div class='v'>" . dcc_h((int)$row['productcosting_revision']) . "</div></div>";
 	echo "<div><div class='k'>" . $lbl('dcconfcurrency') . "</div><div class='v'>" . (trim($row['Currency_Code']) != '' ? dcc_h($row['Currency_Code']) : $dash) . "</div></div>";
 	echo "<div><div class='k'>" . $lbl('dcconfuser') . "</div><div class='v'>" . (trim($row['createdBy']) != '' ? dcc_h($row['createdBy']) : $dash) . "</div></div>";
-	echo "<div><div class='k'>" . $lbl('dcconfconfirmedby') . "</div><div class='v'>" . (trim($row['approvedBy']) != '' ? dcc_h($row['approvedBy']) : $dash) . "</div></div>";
-	echo "<div><div class='k'>" . $lbl('dcconfconfirmeddate') . "</div><div class='v'>" . (trim($row['approvedDate']) != '' ? dcc_h($row['approvedDate']) : $dash) . "</div></div>";
+	echo "<div><div class='k'>" . $lbl('dcconfconfirmedby') . "</div><div class='v'>" . (trim($row['confirmedBy']) != '' ? dcc_h($row['confirmedBy']) : $dash) . "</div></div>";
 	echo "<div class='wide'><div class='k'>" . $lbl('dcconfremark') . "</div><div class='v'>" . (trim((string)$row['productcosting_remark']) != '' ? nl2br(dcc_h($row['productcosting_remark'])) : $dash) . "</div></div>";
 	echo "</div>";
 
