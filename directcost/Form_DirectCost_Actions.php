@@ -76,6 +76,24 @@ function dcc_jobcard_used_in($c, $jobcardId)
     return '';
 }
 
+// notify the DIRECTCOST_Recycle users (and the confirming user) that a direct cost was confirmed
+function dcc_notify_confirmed($c, $id, $ref)
+{
+    $recipients = array();
+    $res = mysqli_query($c, "SELECT user_code FROM " . $_SESSION['dbLabel'] . ".Notification_Access WHERE Notification_Name = 'DIRECTCOST_Recycle' AND View_Access = 1");
+    while (($res instanceof mysqli_result) && ($r = mysqli_fetch_row($res))) $recipients[] = $r[0];
+    if (!in_array($_SESSION['useraccount'], $recipients)) $recipients[] = $_SESSION['useraccount'];
+    $refSql = mysqli_real_escape_string($c, $ref);
+    $descSql = mysqli_real_escape_string($c, 'Direct cost ' . $ref . ' was confirmed');
+    $by = mysqli_real_escape_string($c, $_SESSION['useraccount']);
+    foreach ($recipients as $recipient) {
+        mysqli_query($c, "INSERT INTO `notification` (notification_type, notification_action, notification_description, notification_reference,
+                notification_createduser, notification_date, notification_done, notification_checked, trans_id, notification_table, notification_field, createdby_user)
+            VALUES ('DIRECTCOST_Recycle', 'DIRECTCOST', '$descSql', '$refSql', '" . mysqli_real_escape_string($c, $recipient) . "', NOW(), 0, 0,
+                " . (int)$id . ", 'productcosting', 'productcosting_Id', '$by')");
+    }
+}
+
 // confirm ($stat 1) / unconfirm ($stat 0) one job card direct cost: array(ok, reason, message)
 function dcc_set_status($c, $id, $stat, $canConfirm, $canUnconfirm)
 {
@@ -111,6 +129,7 @@ function dcc_set_status($c, $id, $stat, $canConfirm, $canUnconfirm)
     // the confirmed flag in the WHERE: a second click or a second user changes nothing
     if (!mysqli_query($c, "update productcosting set $set where productcosting_id = $id and ifnull(productcosting_confirmed,0) = $from")) return array(false, 'error', mysqli_error($c));
     if (mysqli_affected_rows($c) != 1) return array(false, 'nochange', 'Direct cost ' . $ref . ' was changed meanwhile: nothing was changed');
+    if ($stat == 1) dcc_notify_confirmed($c, $id, $ref);
     return array(true, '', $stat == 1 ? 'Direct cost ' . $ref . ' confirmed' : 'Direct cost ' . $ref . ' unconfirmed');
 }
 
