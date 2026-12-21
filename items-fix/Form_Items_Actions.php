@@ -344,6 +344,14 @@ if (!function_exists('normalize_item_type')) {
 		if (isset($legacy[$t])) $t = $legacy[$t];
 		return in_array($t, array('FINISHEDGOOD', 'PACKING', 'RAWMATERIAL', 'SEMIFINISHED'), true) ? $t : '';
 	}
+	// Type is not stored in a column: it is derived from the tinyint flags.
+	function derive_item_type($pack, $production, $semifinished)
+	{
+		if ((int)$pack == 1) return 'PACKING';
+		if ((int)$semifinished == 1) return 'SEMIFINISHED';
+		if ((int)$production == 1) return 'FINISHEDGOOD';
+		return 'RAWMATERIAL';
+	}
 	// Sets the stock-type flags that go with the chosen type. Returns false if no valid type (flags untouched).
 	function apply_item_type($t, &$item_pack, &$item_production, &$reverse_production, &$item_semifinished)
 	{
@@ -1159,7 +1167,7 @@ if ($mainmode == 'CopyItem' && $item_code != '' && $itemcopy != '') {
 			   item_ViscosityReduced,item_gloss,item_Adhesion,item_Alkali,item_scuff, Item_SubSequence,Item_SysDateTime, item_createdBy, last_SubItemSeq, Item_showInSalesReport,
 			   item_businessPt1,item_businessPt2,item_businessPt3,item_businessPt4,item_businessPt5,item_businessPt6, item_gift, item_businessPoint, item_invoiceType, item_isCatalogue, item_isFees, item_mobile, item_class, item_currency2,
 			   Item_SellingPrice7 as ItemSellingPrice7, Item_SellingPrice7base1 as ItemSellingPrice7base1, Item_SellingPrice7base2 as ItemSellingPrice7base2, 
-			   item_businessPt7 as itembusinessPt7, Currency_Code1, Currency_Code2, Currency_Code3, Currency_Code4, Currency_Code5, Currency_Code6, Currency_Code7,item_withmplreel,item_country,Item_FixedAsset,Item_AssetTypeCode,Item_AltUnitQty,items_type
+			   item_businessPt7 as itembusinessPt7, Currency_Code1, Currency_Code2, Currency_Code3, Currency_Code4, Currency_Code5, Currency_Code6, Currency_Code7,item_withmplreel,item_country,Item_FixedAsset,Item_AssetTypeCode,Item_AltUnitQty
 			   from items where item_code = '$itemcopy';";
 	$result = mysqli_query($connection, $query);
 	$rws = mysqli_fetch_array($result);
@@ -1282,7 +1290,8 @@ if ($mainmode == 'CopyItem' && $item_code != '' && $itemcopy != '') {
 	if ($currency6 == '') 						$currency6 					= $Currency_Code6;
 	if ($currency7 == '') 						$currency7 					= $Currency_Code7;
 
-	if ($itemtype == '') $itemtype = normalize_item_type($items_type);
+	$item_semifinished_src = $Item_SemiFinished;
+	if ($itemtype == '') $itemtype = derive_item_type($item_pack, $item_production, $item_semifinished_src);
 	apply_item_type($itemtype, $item_pack, $item_production, $reverse_production, $item_semifinished);
 
 $item_assettype_code = validate_item_asset_type_for_save($connection, $item_fixedasset, $item_assettype_code, $mainmode, $item_id);
@@ -1305,7 +1314,7 @@ $item_assettype_code = validate_item_asset_type_for_save($connection, $item_fixe
 				Item_SubSequence,Item_SysDateTime, item_createdBy, last_SubItemSeq, Item_showInSalesReport, item_businessPt1,item_businessPt2,item_businessPt3,item_businessPt4,item_businessPt5,item_businessPt6,
 				item_gift, item_businessPoint, item_invoiceType, item_isCatalogue, item_isFees, item_mobile, item_class, item_currency2,
 				Item_SellingPrice7, Item_SellingPrice7base1, Item_SellingPrice7base2, item_businessPt7,
-				Currency_Code1, Currency_Code2, Currency_Code3, Currency_Code4, Currency_Code5, Currency_Code6, Currency_Code7,item_withmplreel,item_country,Item_FixedAsset,Item_AssetTypeCode,Item_AltUnitQty,items_type)
+				Currency_Code1, Currency_Code2, Currency_Code3, Currency_Code4, Currency_Code5, Currency_Code6, Currency_Code7,item_withmplreel,item_country,Item_FixedAsset,Item_AssetTypeCode,Item_AltUnitQty)
 				values(" . GetSQLValueString($item_id, 'text', $connection) . "," . GetSQLValueString(strtoupper($item_code), 'text', $connection) . "," . GetSQLValueString($item_quantity, 'text', $connection) . "," . GetSQLValueString($supplier_code, 'text', $connection) . "," . GetSQLValueString($group_code, 'text', $connection) . "," . GetSQLValueString($subgroup_code, 'text', $connection) . "," . GetSQLValueString($item_tax1, 'text', $connection) . "," . GetSQLValueString($item_print, 'text', $connection) . "," . GetSQLValueString($project_code, 'text', $connection) . "," . GetSQLValueString($item_tax2, 'text', $connection) . "," . GetSQLValueString($ttc_include, 'text', $connection) . "," . GetSQLValueString($costcent_code, 'text', $connection) . "," .
 		"" . GetSQLValueString($item_tax3, 'text', $connection) . "," . GetSQLValueString($item_tax4, 'text', $connection) . "," . GetSQLValueString($item_active, 'text', $connection) . "," . GetSQLValueString($item_tax5, 'text', $connection) . "," . GetSQLValueString($item_remark, 'text', $connection) . "," . GetSQLValueString($currency, 'text', $connection) . "," . GetSQLValueString($item_tax6, 'text', $connection) . "," . GetSQLValueString($item_package, 'text', $connection) . "," . GetSQLValueString($item_vat, 'text', $connection) . "," . GetSQLValueString($item_description, 'text', $connection) . "," . GetSQLValueString($item_longdescription, 'text', $connection) . ",$belongstogroup," . GetSQLValueString($cost, 'text', $connection) . "," . GetSQLValueString($item_unitsales, 'text', $connection) . ",
 				" . GetSQLValueString($sellingprice1, 'text', $connection) . "," . GetSQLValueString($sellingprice1base1, 'text', $connection) . "," . GetSQLValueString($sellingprice1base2, 'text', $connection) . ",
@@ -1328,7 +1337,7 @@ $item_assettype_code = validate_item_asset_type_for_save($connection, $item_fixe
 				, " . GetSQLValueString($item_invoiceType, 'text', $connection) . "," . GetSQLValueString($item_isCatalogue, 'text', $connection) . ", " . GetSQLValueString($item_isFees, 'text', $connection) . ", " . GetSQLValueString($item_mobile, 'text', $connection) . ", " . GetSQLValueString($itemclass, 'text', $connection) . ", " . GetSQLValueString($itemCurrency2, 'text', $connection) . "
 				, " . GetSQLValueString($sellingprice7, 'text', $connection) . ", " . GetSQLValueString($sellingprice7base1, 'text', $connection) . ", " . GetSQLValueString($sellingprice7base2, 'text', $connection) . "," . GetSQLValueString($item_businessPt7, 'text', $connection) . "
 				, " . GetSQLValueString($currency1, 'text', $connection) . ", " . GetSQLValueString($currency2, 'text', $connection) . ", " . GetSQLValueString($currency3, 'text', $connection) . ", " . GetSQLValueString($currency4, 'text', $connection) . ", " . GetSQLValueString($currency5, 'text', $connection) . ", " . GetSQLValueString($currency6, 'text', $connection) . ", " . GetSQLValueString($currency7, 'text', $connection) . "," . GetSQLValueString($item_withmplreel, 'text', $connection) . ",
-				" . GetSQLValueString($item_country, 'text', $connection) . "," . (int)$item_fixedasset . "," . GetSQLValueString($item_assettype_code, 'text', $connection) . "," . (is_numeric($item_altunitqty) ? $item_altunitqty : 1) . "," . ($itemtype != '' ? "'" . $itemtype . "'" : "NULL") . ")"; //echo $query_items;echo "<br>";
+				" . GetSQLValueString($item_country, 'text', $connection) . "," . (int)$item_fixedasset . "," . GetSQLValueString($item_assettype_code, 'text', $connection) . "," . (is_numeric($item_altunitqty) ? $item_altunitqty : 1) . ")"; //echo $query_items;echo "<br>";
 
 	//echo $query_items; //exit;
 	$result_items = mysqli_query($connection, $query_items);
@@ -1728,7 +1737,7 @@ $item_assettype_code = validate_item_asset_type_for_save($connection, $item_fixe
 				Item_SubSequence,Item_SysDateTime, item_createdBy, last_SubItemSeq, Item_showInSalesReport, item_businessPt1,item_businessPt2,item_businessPt3,item_businessPt4,item_businessPt5,item_businessPt6,
 				item_gift, item_businessPoint, item_invoiceType, item_isCatalogue, item_isFees, item_mobile, item_class,item_currency2,
 				Item_SellingPrice7, Item_SellingPrice7base1, Item_SellingPrice7base2, item_businessPt7,
-				Currency_Code1, Currency_Code2, Currency_Code3, Currency_Code4, Currency_Code5, Currency_Code6, Currency_Code7, Item_FamilyCode,item_withmplreel,item_country,Item_FixedAsset,Item_AssetTypeCode,Item_AltUnitQty,items_type)
+				Currency_Code1, Currency_Code2, Currency_Code3, Currency_Code4, Currency_Code5, Currency_Code6, Currency_Code7, Item_FamilyCode,item_withmplreel,item_country,Item_FixedAsset,Item_AssetTypeCode,Item_AltUnitQty)
 				values(" . GetSQLValueString($item_id, 'text', $connection) . "," . GetSQLValueString(strtoupper($item_code), 'text', $connection) . "," . GetSQLValueString($item_quantity, 'text', $connection) . ",$supplier_code,$group_code,$subgroup_code," . GetSQLValueString($item_tax1, 'text', $connection) . ",$item_print,$project_code," . GetSQLValueString($item_tax2, 'text', $connection) . ",$ttc_include,$costcent_code," .
 		"" . GetSQLValueString($item_tax3, 'text', $connection) . "," . GetSQLValueString($item_tax4, 'text', $connection) . "," . GetSQLValueString($item_active, 'text', $connection) . "," . GetSQLValueString($item_tax5, 'text', $connection) . "," . GetSQLValueString($item_remark, 'text', $connection) . "," . GetSQLValueString($currency, 'text', $connection) . "," . GetSQLValueString($item_tax6, 'text', $connection) . "," . GetSQLValueString($item_package, 'text', $connection) . "," . GetSQLValueString($item_vat, 'text', $connection) . "," . GetSQLValueString($item_description, 'text', $connection) . "," . GetSQLValueString($item_longdescription, 'text', $connection) . ",$belongstogroup,$cost," . GetSQLValueString($item_unitsales, 'text', $connection) . ",
 				$sellingprice1,$sellingprice1base1,$sellingprice1base2,
@@ -1749,7 +1758,7 @@ $item_assettype_code = validate_item_asset_type_for_save($connection, $item_fixe
 				, now(), " . GetSQLValueString($_SESSION['useraccount'], 'text', $connection) . ", $AddedSeq, $Item_showInSalesReport, " . GetSQLValueString($item_businessPt1, 'text', $connection) . ", " . GetSQLValueString($item_businessPt2, 'text', $connection) . "," . GetSQLValueString($item_businessPt3, 'text', $connection) . "," . GetSQLValueString($item_businessPt4, 'text', $connection) . "," . GetSQLValueString($item_businessPt5, 'text', $connection) . "," . GetSQLValueString($item_businessPt6, 'text', $connection) . "
 				, " . GetSQLValueString($item_gift, 'text', $connection) . ", " . GetSQLValueString($item_businessPoint, 'text', $connection) . ", " . GetSQLValueString($item_invoiceType, 'text', $connection) . "," . GetSQLValueString($item_isCatalogue, 'text', $connection) . ", " . GetSQLValueString($item_isFees, 'text', $connection) . ", " . GetSQLValueString($itemmobile, 'text', $connection) . ", " . GetSQLValueString($itemclass, 'text', $connection) . ", " . GetSQLValueString($itemCurrency2, 'text', $connection) . "
 				, " . GetSQLValueString($sellingprice7, 'text', $connection) . ", " . GetSQLValueString($sellingprice7base1, 'text', $connection) . ", " . GetSQLValueString($sellingprice7base2, 'text', $connection) . "," . GetSQLValueString($item_businessPt7, 'text', $connection) . "
-				, " . GetSQLValueString($currency1, 'text', $connection) . ", " . GetSQLValueString($currency2, 'text', $connection) . ", " . GetSQLValueString($currency3, 'text', $connection) . ", " . GetSQLValueString($currency4, 'text', $connection) . ", " . GetSQLValueString($currency5, 'text', $connection) . ", " . GetSQLValueString($currency6, 'text', $connection) . ", " . GetSQLValueString($currency7, 'text', $connection) . ", " . GetSQLValueString($family_code, 'text', $connection) . "," . GetSQLValueString($item_withmplreel, 'text', $connection) . "," . GetSQLValueString($item_country, 'text', $connection) . "," . (int)$item_fixedasset . "," . GetSQLValueString($item_assettype_code, 'text', $connection) . "," . (is_numeric($item_altunitqty) ? $item_altunitqty : 1) . "," . ($itemtype != '' ? "'" . $itemtype . "'" : "NULL") . ")";
+				, " . GetSQLValueString($currency1, 'text', $connection) . ", " . GetSQLValueString($currency2, 'text', $connection) . ", " . GetSQLValueString($currency3, 'text', $connection) . ", " . GetSQLValueString($currency4, 'text', $connection) . ", " . GetSQLValueString($currency5, 'text', $connection) . ", " . GetSQLValueString($currency6, 'text', $connection) . ", " . GetSQLValueString($currency7, 'text', $connection) . ", " . GetSQLValueString($family_code, 'text', $connection) . "," . GetSQLValueString($item_withmplreel, 'text', $connection) . "," . GetSQLValueString($item_country, 'text', $connection) . "," . (int)$item_fixedasset . "," . GetSQLValueString($item_assettype_code, 'text', $connection) . "," . (is_numeric($item_altunitqty) ? $item_altunitqty : 1) . ")";
 
 	//echo $query_items; //exit;
 	$result_items = mysqli_query($connection, $query_items) or die(mysqli_error($connection) . "<pre>TEMP-DEBUG insert:\n" . htmlspecialchars($query_items) . "</pre>");
@@ -2089,7 +2098,7 @@ $item_assettype_code = validate_item_asset_type_for_save($connection, $item_fixe
 									,Currency_Code5 = " . GetSQLValueString($currency5, 'text', $connection) . "
 									,Currency_Code6 = " . GetSQLValueString($currency6, 'text', $connection) . "
 									,Currency_Code7 = " . GetSQLValueString($currency7, 'text', $connection) . ",
-									item_familyCode =" . GetSQLValueString($family_code, 'text', $connection) . ", Item_FixedAsset=" . (int)$item_fixedasset . ", Item_AssetTypeCode=" . GetSQLValueString($item_assettype_code, 'text', $connection) . ", Item_AltUnitQty=" . (is_numeric($item_altunitqty) ? $item_altunitqty : 1) . ", items_type=" . ($itemtype != '' ? "'" . $itemtype . "'" : "items_type") . "
+									item_familyCode =" . GetSQLValueString($family_code, 'text', $connection) . ", Item_FixedAsset=" . (int)$item_fixedasset . ", Item_AssetTypeCode=" . GetSQLValueString($item_assettype_code, 'text', $connection) . ", Item_AltUnitQty=" . (is_numeric($item_altunitqty) ? $item_altunitqty : 1) . "
 									where item_id='" . $item_id . "'";
 
 	//echo$query_items;exit;
@@ -2346,10 +2355,10 @@ if ($mainmode == 'editbarcode') {
 if ($mainmode == 'getitemtype') {
 	if (ob_get_length()) ob_clean();
 	$copyCode = mysqli_real_escape_string($connection, (string)$itemcopy);
-	$resType = mysqli_query($connection, "select items_type from items where item_code = '$copyCode'");
+	$resType = mysqli_query($connection, "select item_pack, Item_Production, Item_SemiFinished from items where item_code = '$copyCode'");
 	$rowType = $resType ? mysqli_fetch_row($resType) : false;
 	header('Content-Type: application/json');
-	echo json_encode(array('ok' => (bool)$rowType, 'type' => $rowType ? normalize_item_type($rowType[0]) : ''));
+	echo json_encode(array('ok' => (bool)$rowType, 'type' => $rowType ? derive_item_type($rowType[0], $rowType[1], $rowType[2]) : ''));
 	exit;
 }
 
