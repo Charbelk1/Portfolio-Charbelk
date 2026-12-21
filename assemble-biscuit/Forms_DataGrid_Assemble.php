@@ -753,6 +753,7 @@ function ShowAssembleTotals($connection, $PPrdId, $arrayparams, $arrayaccess)
 	$txtCurr = $arrayparams['txtCurrCode'];
 	$FI_ShowCostPrice = $arrayparams['FI_ShowCostPrice'];
 	$Production_extraInfo = $arrayparams['Production_extraInfo'];
+	$Module_BiscuitPacking = isset($arrayparams['Module_BiscuitPacking']) ? $arrayparams['Module_BiscuitPacking'] : 0;
 
 	// summary input style: same INPUT_BORDER switch as the form
 	$assembledesign = function_exists('getSmodulevalue') ? getSmodulevalue('INPUT_BORDER', 'int', $_SESSION['logincompany'], $_SESSION['dbLabel'], $connection) : 0;
@@ -766,6 +767,10 @@ function ShowAssembleTotals($connection, $PPrdId, $arrayparams, $arrayaccess)
 	$FieldArray['asmtlastref']['FieldLabel']        = 'Reference';
 	$FieldArray['asmtlastunitcost']['FieldLabel']   = 'Unit Cost:';
 	$FieldArray['asmtlasttotalcost']['FieldLabel']  = 'Total Cost:';
+	$FieldArray['asmtdirectcost']['FieldLabel']     = 'Total Direct Cost';
+	$FieldArray['asmtnettotal']['FieldLabel']       = 'NetTotal Cost Actual';
+	$FieldArray['asmtdirectunit']['FieldLabel']     = 'Direct Cost/Unit Actual:';
+	$FieldArray['asmtnetunit']['FieldLabel']        = 'NetUnit Cost Actual:';
 	if (function_exists('initFormLanguageUI')) initFormLanguageUI('Production', $_SESSION['dbLabel'], $connection, $FieldArray);
 
 	if ($PPrdId != "") {
@@ -786,6 +791,15 @@ function ShowAssembleTotals($connection, $PPrdId, $arrayparams, $arrayaccess)
 		$ProductionDate         = $sub_result[4];
 		$ItemCode               = $sub_result[5];
 
+		// Module_BiscuitPacking: direct cost of the production (job card) on top of the material cost
+		$bpDirect = 0; $bpDirectUnit = 0;
+		if ($Module_BiscuitPacking == 1) {
+			$bpRes = mysqli_query($connection, "Select Round(ifnull(production_directCost,0), " . (int)$DecimalBase . "), Round(ifnull(production_directCost,0)/if(ifnull(Production_Quantity,0)=0,1,Production_Quantity), " . (int)$DecimalBase . ") From Temp_Production Where Production_ID = " . (float)$PPrdId);
+			if ($bpRes && ($bpRow = mysqli_fetch_row($bpRes))) { $bpDirect = $bpRow[0]; $bpDirectUnit = $bpRow[1]; }
+		}
+		$bpNetTotal = $txtPrdTotal + $bpDirect;
+		$bpNetUnit  = $txtPrdCostPerUnit + $bpDirectUnit;
+
 		$query_lastcost = "select production_reference as LastCostRef, format(production_total, $DecimalBase) as LastCostTotal, format((production_total/production_quantity), $DecimalBase) as LastCostUnit, production_date
 from production where item_code = '$ItemCode' and production_date < '$ProductionDate'
 order by production_date desc limit 1";
@@ -798,6 +812,16 @@ order by production_date desc limit 1";
 
 	if ($FI_ShowCostPrice == 1) {
 
+		$bpRow = function ($label, $id, $name, $value) use ($inputClass) {
+			return "  <div class='row summary-row'>
+            <div class='summary-label-col'>
+                <span class='style10'>" . $label . "</span>&nbsp;
+            </div>
+            <div class='summary-input-col'>
+                <input class='$inputClass summary-input' type='text' id='$id' name='$name' value='$value' maxlength='20' readonly>
+            </div>
+        </div>";
+		};
 		echo "<div class='summary-totals'>";
 		echo "  <div class='row summary-row'>
             <div class='summary-label-col'>
@@ -807,6 +831,10 @@ order by production_date desc limit 1";
                 <input class='$inputClass summary-input' type='text' id='totalactual'  name='txtPrdTotal' value='$txtPrdTotal' maxlength='20' readonly>
             </div>
         </div>";
+		if ($Module_BiscuitPacking == 1) {
+			echo $bpRow($FieldArray['asmtdirectcost']['FieldLabel'] . ':', 'totdirect', 'totdirect', $bpDirect);
+			echo $bpRow($FieldArray['asmtnettotal']['FieldLabel'] . ':', 'nettotalactual', 'nettotalactual', $bpNetTotal);
+		}
 		echo "  <div class='row summary-row'>
             <div class='summary-label-col'>
                 <span class='style10'>" . $FieldArray['asmtactualcostunit']['FieldLabel'] . "</span>&nbsp;
@@ -815,6 +843,10 @@ order by production_date desc limit 1";
                 <input class='$inputClass summary-input' type='text' id='unitcostactual' name='txtPrdCostPerUnit' value='$txtPrdCostPerUnit' maxlength='20' readonly>
             </div>
         </div>";
+		if ($Module_BiscuitPacking == 1) {
+			echo $bpRow($FieldArray['asmtdirectunit']['FieldLabel'], 'unitDirectcost', 'unitDirectcost', $bpDirectUnit);
+			echo $bpRow($FieldArray['asmtnetunit']['FieldLabel'], 'nettotalunit', 'nettotalunit', $bpNetUnit);
+		}
 
 		echo"<input type='hidden' id='totalideal' name='txtPrdTotalIdeal' value='$txtPrdTotalIdeal'>
 			<input type='hidden' id='unitcostideal' name='txtPrdCostPerUnitIdeal' value='$txtPrdCostPerUnitIdeal'>";
