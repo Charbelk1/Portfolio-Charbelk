@@ -774,6 +774,21 @@ if ($mode == "submitrecord" || $mode == "loadmaterials" || $mode == "submitrecor
 	$rate_dt2 = $result[0];
 
 
+	// Biscuit Packing: ids of the Schedule Mixer (job card) picked on the form, and its Packaging Weight Control check (old rule)
+	$bpSM = '';
+	$bpPack = '';
+	if ($Module_BiscuitPacking == 1 && $mode == 'loadmaterials' && $jobCardId <= 0 && !(isset($_REQUEST['semibatch_no']) && trim((string)$_REQUEST['semibatch_no']) !== '')) {
+		$bpSM = bp_ids(isset($_REQUEST['txtSMId']) ? $_REQUEST['txtSMId'] : '');
+		$bpPack = bp_ids(isset($_REQUEST['txtPackId']) ? $_REQUEST['txtPackId'] : '');
+		if ($bpSM != '') {
+			$bpMsg = bp_sm_check($connection, $bpSM);
+			if ($bpMsg !== '') {
+				$ErrorExists = 1;
+				$message = $bpMsg;
+			}
+		}
+	}
+
 	//Check For Supplier, Project and Costcenter Codes Before Insert
 	if ($vPrdCostCentCode != '') {
 		$sub_query = " Select Count(Costcent_code) From Costcent " .
@@ -1192,6 +1207,11 @@ if ($mode == "submitrecord" || $mode == "loadmaterials" || $mode == "submitrecor
 			if ($isSbLine && trim((string)$packWarehouse_Code) !== '') $materialWarehouse = $packWarehouse_Code;
 			$materialWarehouseSql = mysqli_real_escape_string($connection, trim((string)$materialWarehouse));
 
+			// Biscuit Packing: a recipe line flagged "calculated" takes its quantity from the Packaging Weight Control of the Schedule Mixer
+			if ($bpSM != '' && !isset($packdt_rows['sbqty']) && $jobCardMaterialQuery === '') {
+				$bpCalc = bp_sm_calc_qty($connection, $vItemCode, $vPrdItemCode, $bpSM, $bpPack);
+				if ($bpCalc !== null) $vPackDtQty = $bpCalc;
+			}
 			$vPrdDtaddQty   = 0;
 
 			$vPrdDtQty       = 0;
@@ -1404,6 +1424,7 @@ if ($mode == "submitrecord" || $mode == "loadmaterials" || $mode == "submitrecor
 
 		if ($ErrorExists == 0) {
 			//Calculating Master Amounts
+			if ($bpSM != '' && $jobCardMaterialQuery === '') bp_sm_apply($connection, $SPrdId, $vPrdItemCode, $vPrdQty, $vPrdQtyIdeal, $bpSM, $bpPack, 'load');
 			$CalculateResult = Calculate_MasterAmounts($SPrdId, $rate_dt, $rate_dt1, $rate_dt2, $connection, $asmTx);
 			if ($asmTx && $CalculateResult != '') $ErrorExists = 1;
 			$message  = $message . $CalculateResult;
@@ -3804,6 +3825,17 @@ else if ($mode == "changeprodqty" && $SPrdId != '') {
 	} // End Loop Of Packdt
 	}
 
+	if ($Module_BiscuitPacking == 1 && $ErrorExists == 0 && $jobCardId <= 0) {
+		// Biscuit Packing: keep the Schedule Mixer based quantities, waste and Unit2 totals in step with the new quantity
+		$bpRs = mysqli_query($connection, "Select Scmixer_id, SFPackWeight_Id from temp_ScmixerProduction where production_id=" . sprintf('%.0f', (float)$SPrdId));
+		$bpSMl = array();
+		$bpPkl = array();
+		while ($bpRs && ($bpW = mysqli_fetch_row($bpRs))) {
+			$bpSMl[] = $bpW[0];
+			if ($bpW[1] !== null) $bpPkl[] = $bpW[1];
+		}
+		if (count($bpSMl) > 0) bp_sm_apply($connection, $SPrdId, $vPrdItemCode, $vPrdQty, $vPrdQtyIdeal, bp_ids(implode(',', $bpSMl)), bp_ids(implode(',', $bpPkl)), 'qty');
+	}
 	if ($ErrorExists == 0) {
 
 		//Calculating Master Amounts
@@ -4757,8 +4789,10 @@ if (!isset($jobCardId)) $jobCardId = isset($_POST['productionjobcard_id']) ? (in
 //if($mode == "post")
 //header ("Location: ./" . $PRODHOME . "?actionmode=post&mainaction=&PrPrdId=".$SPrdId."&PrPrdRef=".$vPrdRef."&message=".$message);
 if ($Module_BiscuitPacking == 1 && $SPrdId != '' && isset($_REQUEST['txtShift']) && in_array($mode, array('submitrecord', 'submitrecord-ajax', 'loadmaterials', 'loadmaterialsproj', 'addNonStock', 'editqty', 'changeprodqty', 'changeprodqtyideal'), true)) {
-	mysqli_query($connection, "UPDATE Temp_Production SET production_Shift = '" . mysqli_real_escape_string($connection, $_REQUEST['txtShift']) . "', production_totUnit2Qty = " .
-		(is_numeric(isset($_REQUEST['txtUnit2TotQty']) ? $_REQUEST['txtUnit2TotQty'] : '') ? $_REQUEST['txtUnit2TotQty'] : 'NULL') . " WHERE Production_id = " . sprintf('%.0f', (float)$SPrdId));
+	// loading materials / changing the quantity recalculate the Unit2 total themselves: the posted (old) value must not overwrite it
+	$bpKeepTot = in_array($mode, array('loadmaterials', 'changeprodqty', 'changeprodqtyideal'), true);
+	mysqli_query($connection, "UPDATE Temp_Production SET production_Shift = '" . mysqli_real_escape_string($connection, $_REQUEST['txtShift']) . "'" . ($bpKeepTot ? "" : ", production_totUnit2Qty = " .
+		(is_numeric(isset($_REQUEST['txtUnit2TotQty']) ? $_REQUEST['txtUnit2TotQty'] : '') ? $_REQUEST['txtUnit2TotQty'] : 'NULL')) . " WHERE Production_id = " . sprintf('%.0f', (float)$SPrdId));
 }
 if ($Module_BiscuitPacking == 1 && $SPrdId != '' && isset($_REQUEST['itemunit2val']) && in_array($mode, array('submitrecord', 'submitrecord-ajax'), true) && $ErrorExists == 0) {
 	$bpWhere = "Production_ID = " . sprintf('%.0f', (float)$SPrdId);
@@ -5636,4 +5670,190 @@ function asm_inherit_batch_color($connection, $prodId, $item, $wh, $date, $qty, 
     $x=$colors[0];
     if (!mysqli_query($connection,"DELETE a FROM temp_transactionattribute a JOIN Colors col ON col.Color_Code=a.Attribute_code WHERE a.transactiondt_id=$id AND a.Transaction_type='PD'")) die('Could not prepare the finished-product colour.');
     if (!mysqli_query($connection,"INSERT INTO temp_transactionattribute (Item_Code,Attribute_code,Attribute_value,transactiondt_id,Transaction_type,Logged_code,transaction_date,transaction_qty,transaction_price,transaction_pricebase1,transaction_pricebase2,Transaction_warehouseCode) VALUES (".$esc($item).",".$esc($x[0]).",".$esc($x[1]).",$id,'PD',".$esc($_SESSION['useraccount']).",".$esc(substr($date,0,10)).",$qty,0,0,0,".$esc($wh).")")) die('Could not save the finished-product colour.');
+}
+
+
+/* ===== Module_BiscuitPacking: Schedule Mixer (job card) based loading, ported from the previous version ===== */
+function bp_ids($v)
+{
+	$o = array();
+	foreach (explode(',', (string)$v) as $p) {
+		$p = trim($p);
+		if (preg_match('/^\d+$/', $p)) $o[$p] = $p;
+	}
+	return implode(',', $o);
+}
+
+function bp_sm_check($connection, $smIds)
+{
+	// the picked Schedule Mixer (or its master job card) must have a Packaging Weight Control
+	$msg = 'Insert not allowed. Please check for Packaging Weight Control.';
+	$r = mysqli_query($connection, "Select count(*) from SFPackWeightdt where Relateddt_SMId in($smIds)");
+	$w = $r ? mysqli_fetch_row($r) : array(0);
+	if ($w[0] > 0) return '';
+	$r = mysqli_query($connection, "Select linked_Scmixer from scmixer where scmixer_id in($smIds)");
+	$p = $r ? mysqli_fetch_row($r) : array('');
+	if ($p && preg_match('/^\d+$/', (string)$p[0])) {
+		$r = mysqli_query($connection, "Select count(*) from SFPackWeightdt where Relateddt_SMId = " . $p[0]);
+		$w = $r ? mysqli_fetch_row($r) : array(0);
+		if ($w[0] > 0) return '';
+	}
+	return $msg;
+}
+
+/* Quantity per batch of a recipe line flagged "calculated" (packdt.iscalculated = % of the weighed pack weight); null when the line is not calculated */
+function bp_sm_calc_qty($connection, $itemCode, $fgCode, $smIds, $packIds)
+{
+	$i = mysqli_real_escape_string($connection, trim((string)$itemCode));
+	$f = mysqli_real_escape_string($connection, trim((string)$fgCode));
+	$r = mysqli_query($connection, "select ifNull(Packdt_Quantity,0), ifnull(iscalculated,0) from packdt where item_codepackdt ='$i' and item_code='$f'");
+	$w = $r ? mysqli_fetch_row($r) : null;
+	if (!$w || (float)$w[1] <= 0) return null;
+	$q = "Select (((sum(SFPackWeightdt_Value)/count(*))/10)*" . (float)$w[0] . "/1000)*(" . (float)$w[1] . "/100) from SFPackWeightdt where Relateddt_SMId in($smIds) " .
+		"and ifNull(SFPackWeightdt_Value,0)<>0 and FinishedItemCode='$f'" . ($packIds != '' ? " and SFPackWeightdt.SFPackWeight_id in($packIds)" : "") . " group by ItemCode";
+	$r = mysqli_query($connection, $q);
+	$tot = 0;
+	while ($r && ($row = mysqli_fetch_row($r))) $tot += (float)$row[0];
+	return $tot;
+}
+
+/* Waste of a packing line per finished unit: the reusable (PKW) value of the Schedule Mixer(s), or the share of the master job card */
+function bp_sm_waste($connection, $itemCode, $fgCode, $smIds, $prdQty)
+{
+	$i = mysqli_real_escape_string($connection, trim((string)$itemCode));
+	$f = mysqli_real_escape_string($connection, trim((string)$fgCode));
+	$sum = function ($where) use ($connection, $i, $f) {
+		$r = mysqli_query($connection, "Select sum(Reusable_value) from Reusabledt inner join reusable on reusable.reusable_id=Reusabledt.reusable_id
+			where ItemCode='$i' and $where and Reusable_Type in ('PKW') and ItemFGdt_Code='$f' group by ItemCode");
+		$t = 0;
+		while ($r && ($w = mysqli_fetch_row($r))) $t += (float)$w[0];
+		return $t;
+	};
+	$waste = $sum("relateddt_ScmixerId in($smIds)");
+	if ($waste == 0) {
+		$r = mysqli_query($connection, "Select distinct linked_Scmixer from Scmixer where Scmixer_id in($smIds)");
+		$m = $r ? mysqli_fetch_row($r) : null;
+		if ($m && preg_match('/^\d+$/', (string)$m[0])) {
+			$r = mysqli_query($connection, "Select Sum(Scmixer_NbOfMixing) from scmixer where linked_Scmixer = " . $m[0]);
+			$tn = $r ? mysqli_fetch_row($r) : array(0);
+			$r = mysqli_query($connection, "Select Sum(Scmixer_NbOfMixing) from scmixer where Scmixer_id in($smIds)");
+			$nb = $r ? mysqli_fetch_row($r) : array(0);
+			$waste = $sum("relateddt_ScmixerId = " . $m[0]);
+			$waste = ((float)$tn[0] > 0) ? ($waste * (float)$nb[0]) / (float)$tn[0] : 0;
+		}
+	}
+	return ((float)$prdQty > 0) ? $waste / (float)$prdQty : 0;
+}
+
+/* Applies the Schedule Mixer rules to the lines already loaded in temp_productiondt: $kind = 'load' (Load Materials) or 'qty' (header quantity changed) */
+function bp_sm_apply($connection, $prdId, $fgCode, $prdQty, $prdQtyIdeal, $smIds, $packIds, $kind)
+{
+	global $base1, $base2, $DecimalBase;
+	$prdId = sprintf('%.0f', (float)$prdId);
+	$qty = (float)$prdQty;
+	$ideal = (float)$prdQtyIdeal;
+	$f = mysqli_real_escape_string($connection, trim((string)$fgCode));
+	$hr = mysqli_query($connection, "select Currency_Code, date_format(Production_Date,'%Y-%m-%d') from temp_production where Production_ID=$prdId");
+	$hd = $hr ? mysqli_fetch_row($hr) : array('', '');
+	$cur = $hd[0];
+	$pdate = $hd[1];
+	$su = mysqli_query($connection, "select ifnull(showUnit2,0) from ProductionSetup limit 1");
+	$suw = $su ? mysqli_fetch_row($su) : array(0);
+	$showUnit2 = ((int)$suw[0] == 1);
+
+	if ($kind == 'load') {
+		// link the Schedule Mixers to this production
+		mysqli_query($connection, "delete from temp_ScmixerProduction where production_id=$prdId");
+		$pk = explode(',', $packIds);
+		$pk = ($pk[0] != '') ? $pk[0] : '0';
+		foreach (explode(',', $smIds) as $sc) mysqli_query($connection, "insert into temp_ScmixerProduction(scmixer_id,production_id,SFPackWeight_Id) values($sc,$prdId,$pk)");
+		// direct cost of the finished good from the Schedule Mixers
+		if (function_exists('getDirectCostFinishGood')) {
+			$rs = mysqli_query($connection, "Select max(date_format(Scmixer_Date,'%Y-%m-%d')) from Scmixer where Scmixer_id in($smIds)");
+			$sw = $rs ? mysqli_fetch_row($rs) : array('');
+			$dc = getDirectCostFinishGood($smIds, $sw[0], $connection, $cur, trim((string)$fgCode));
+			if ($dc == '') $dc = 0;
+			$dc1 = ConvertCurrency($cur, $base1, $pdate, $dc, $connection);
+			$dc2 = ConvertCurrency($cur, $base2, $pdate, $dc, $connection);
+			if ($dc1 == '') $dc1 = 0;
+			if ($dc2 == '') $dc2 = 0;
+			mysqli_query($connection, "update temp_production set production_directCost=$dc, production_directCostBase1=$dc1, production_directCostBase2=$dc2 where production_id=$prdId");
+		}
+	}
+
+	$lines = array();
+	$lr = mysqli_query($connection, "select d.ProductionDt_ID, d.Item_Code, ifNull(d.ProductionDt_Quantity,0), ifnull(i.Group_Code,''), ifnull(i.Item_UnitPurchaseDesc,''), ifnull(i.Item_Unit,0)
+		from temp_productiondt d left join items i on i.Item_Code=d.Item_Code where d.Production_ID=$prdId");
+	while ($lr && ($w = mysqli_fetch_row($lr))) $lines[] = $w;
+
+	foreach ($lines as $ln) {
+		$set = array();
+		$dq = (float)$ln[2];
+		$ic = $ln[1];
+		if ($kind == 'qty') {
+			$c = bp_sm_calc_qty($connection, $ic, $fgCode, $smIds, $packIds);
+			if ($c !== null) {
+				$dq = $c * $qty;
+				$set[] = "ProductionDt_Quantity=$dq";
+				$set[] = "ProductionDt_IdealQty=$dq";
+			}
+		}
+		if (strtoupper($ln[3]) == 'DOUGH' && $ideal > 0) {
+			$r = mysqli_query($connection, "select ProductionSheetFG_quantity from ProductionSheet
+				left join ProductionSheetFG on ProductionSheetFG.productionSheet_id=ProductionSheet.productionSheet_id
+				left join items on items.item_code=ProductionSheetFG.Item_Code
+				where ProductionSheet.related_ScmixerId in($smIds) and items.item_code='" . mysqli_real_escape_string($connection, $ic) . "' and items.group_code='DOUGH'");
+			$dw = $r ? mysqli_fetch_row($r) : null;
+			if ($dw && $dw[0] !== null && $dw[0] !== '') {
+				$dq = (((float)$dw[0]) / $ideal) * $qty;
+				$set[] = "ProductionDt_Quantity=$dq";
+				$set[] = "ProductionDt_IdealQty=" . (float)$dw[0];
+			}
+		}
+		$set[] = "ProductionDt_Waste=" . bp_sm_waste($connection, $ic, $fgCode, $smIds, $qty);
+		if ($kind == 'load' && bp_sm_calc_qty($connection, $ic, $fgCode, $smIds, $packIds) !== null) {
+			// cost of a calculated line: the net cost of the same item in the Schedule Mixer production sheet
+			$r = mysqli_query($connection, "Select sum(netCostPrice),sum(netCostPricebase1),sum(netCostPricebase2), productionsheet.currency_code
+				From productionsheetFG inner join productionsheet on productionsheet.productionsheet_id=productionsheetfg.productionsheet_id
+				inner join scmixer on scmixer.Related_ProductionSheetId=productionsheetfg.productionsheet_id and scmixer_id in ($smIds)
+				and productionsheetFG.item_code='" . mysqli_real_escape_string($connection, $ic) . "' group by productionsheetFG.item_code");
+			while ($r && ($cw = mysqli_fetch_row($r))) {
+				if ($cw[0] === null || (float)$cw[0] == 0) continue;
+				if ($cur != $cw[3]) {
+					if ($cur == $base2) $cost = $cw[2];
+					else if ($cur == $base1) $cost = $cw[1];
+					else $cost = ConvertCurrency($cw[3], $cur, $pdate, $cw[0], $connection);
+				} else $cost = $cw[0];
+				if ($cost == '') continue;
+				$set[] = "ProductionDt_Cost=" . (float)$cost;
+				$set[] = "ProductionDt_CostBase1=" . (float)$cw[1];
+				$set[] = "ProductionDt_CostBase2=" . (float)$cw[2];
+			}
+		}
+		if ($showUnit2 && $kind == 'load') {
+			$set[] = "productiondt_ItemUnit2='" . mysqli_real_escape_string($connection, $ln[4]) . "'";
+			$set[] = "productiondt_ItemUnit2Val=" . (float)$ln[5];
+		}
+		mysqli_query($connection, "update temp_productiondt set " . implode(', ', $set) . " where ProductionDt_ID=" . (int)$ln[0] . " and Production_ID=$prdId");
+	}
+
+	if ($kind == 'qty') {
+		// overhead lines follow the finished quantity
+		mysqli_query($connection, "update temp_productiondt, items set ProductionDt_Quantity=$qty, ProductionDt_Checked=1
+			where items.item_code=temp_productiondt.item_code and items.group_code='FG Sy-Overhead' and Production_id=$prdId");
+	}
+
+	if ($showUnit2) {
+		mysqli_query($connection, "update temp_productiondt set productiondt_ItemUnit2Qty=(ifnull(productiondt_ItemUnit2Val,0)*ifnull(ProductionDt_Quantity,0)) where production_id=$prdId");
+		$r = mysqli_query($connection, "select sum(ifnull(productiondt_ItemUnit2Qty,0)) from temp_productiondt inner join items on items.item_code=temp_productiondt.item_code
+			where production_id=$prdId and items.group_code <> 'FG-Overhead'");
+		$tw = $r ? mysqli_fetch_row($r) : array(0);
+		$tot2 = (float)$tw[0];
+		$r = mysqli_query($connection, "select ifnull(item_unit,1), ifnull(Item_unitsalesdesc,'') from temp_production inner join items on items.item_code=temp_production.item_code where production_id=$prdId");
+		$pw = $r ? mysqli_fetch_row($r) : array(1, '');
+		$unit = ((float)$pw[0] == 0) ? 1 : (float)$pw[0];
+		$ill = 0;
+		if ($tot2 != 0) $ill = round(($qty / $tot2) * 100 * ($pw[1] == 'KG' ? 1 : $unit), (int)$DecimalBase);
+		mysqli_query($connection, "update temp_production set production_totUnit2Qty=$tot2, Quantity_Ill=$ill where production_id=$prdId");
+	}
 }
