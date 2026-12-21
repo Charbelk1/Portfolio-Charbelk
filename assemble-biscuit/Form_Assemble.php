@@ -311,8 +311,8 @@ function asm_render_fields($connection, $fieldHtml, $fieldHidden, $fieldSize)
 		}
 	}
 	// Two columns on every row: main document fields on the left (col-md-8), quantities and the rest on the right (col-md-4).
-	$left = array('asmjobcard', 'asmbatchno', 'asmpackoption', 'asmitem', 'asmwarehouse', 'asmproject', 'asmremark');
-	$right = array('asmcurr', 'asmactualqty', 'asmtotalqty', 'asmtotalideal', 'asmyield', 'asmcolor', 'asmcostcent', 'asmtotalqtyextra');
+	$left = array('asmjobcard', 'asmscmixer', 'asmbatchno', 'asmshift', 'asmpackoption', 'asmitem', 'asmwarehouse', 'asmproject', 'asmremark');
+	$right = array('asmcurr', 'asmactualqty', 'asmtotalqty', 'asmtotalideal', 'asmyield', 'asmunit2total', 'asmdirectcost', 'asmcolor', 'asmcostcent', 'asmtotalqtyextra');
 	$l = array();
 	$refDate = '';
 	foreach (array('asmref', 'asmdate') as $code) if (isset($visible[$code])) { $refDate .= "<div class='col-md-6 render-field-col field-col'><div class='field-row'>" . $visible[$code] . "</div></div>"; unset($visible[$code]); }
@@ -2468,19 +2468,7 @@ if ($Module_BiscuitPacking == 1) {
 		while ($bpRes && ($bpRow = mysqli_fetch_row($bpRes))) $bpSMRef .= ($bpSMRef == '' ? '' : ',') . $bpRow[0];
 	}
 	$bpH = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES); };
-	echo "<div id='bp-panel' style='display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:6px 0;padding:6px 10px;border:1px solid #cfd4da;border-radius:4px;'>
-		<strong>Biscuit Packing</strong>
-		<label>Job card
-			<input type='text' name='txtSMRef' id='txtSMRef' value='" . $bpH($bpSMRef) . "' readonly maxlength='60' style='width:220px'>
-			<input type='hidden' name='txtSMId' id='txtSMId' value='" . $bpH($bpSMId) . "'>
-			<input type='hidden' name='txtPackId' id='txtPackId' value='" . $bpH($bpPackId) . "'>
-			<button type='button' onclick='bpLoadSM();return false;' title='Select job card'>...</button>
-		</label>
-		<label>Shift <input type='text' name='txtShift' id='txtShift' value='" . $bpH($bpShift) . "' maxlength='20' style='width:100px'></label>
-		<label>Unit2 total qty <input type='text' name='txtUnit2TotQty' id='txtUnit2TotQty' value='" . $bpH($bpUnit2Tot) . "' readonly style='width:90px'></label>
-		<label>Direct cost <input type='text' name='txtDirectCost' id='txtDirectCost' value='" . $bpH($bpDirectCost) . "' readonly style='width:90px'>
-			<button type='button' onclick='bpCalcCost();return false;' title='Recalculate direct cost'>C</button></label>
-	</div>";
+
 }
 echo "<input type='hidden' name='txtRef' value='$txtRef' >";
 echo "<input type='hidden' name='txtJvFolio' value='$txtJvFolio' >";
@@ -2763,6 +2751,43 @@ if ($showNonStockItem == '1' && $txtPrdId != '') {
 	$fieldSize['asmnonstockper'] = 6;
 } else echo "<input type='hidden' name='itemnCode_NonStock' id='itemnCode_NonStock' value=''>";
 
+/* ===================== Module_BiscuitPacking: header fields (same registry as the other fields) ===================== */
+if ($Module_BiscuitPacking == 1) {
+	if (empty($FieldArray['asmscmixer']['FieldLabel']))    $FieldArray['asmscmixer']['FieldLabel']    = 'Schedule Mixer';
+	if (empty($FieldArray['asmshift']['FieldLabel']))      $FieldArray['asmshift']['FieldLabel']      = 'Shift';
+	if (empty($FieldArray['asmunit2total']['FieldLabel'])) $FieldArray['asmunit2total']['FieldLabel'] = 'Unit2 Total Qty';
+	if (empty($FieldArray['asmdirectcost']['FieldLabel'])) $FieldArray['asmdirectcost']['FieldLabel'] = 'Direct Cost';
+
+	$fieldHidden['asmscmixer'] = "<input type='hidden' name='txtSMId' id='txtSMId' value='" . $bpH($bpSMId) . "'><input type='hidden' name='txtPackId' id='txtPackId' value='" . $bpH($bpPackId) . "'>";
+	$fieldHtml['asmscmixer'] = "
+	<span class='style1'>" . asm_label($FieldArray, 'asmscmixer') . asm_star($FieldArray, 'asmscmixer') . "</span>
+	<div class='field-control-wrap lookup-wrap'><input type='text' name='txtSMRef' id='txtSMRef' value='" . $bpH($bpSMRef) . "' readonly class='$inputClass' maxlength='60'>
+		" . ($bpPid == '' ? "<img src='img/openlist.png' class='lookup-icon' alt='" . $bpH(asm_label($FieldArray, 'asmscmixer')) . "' onclick='bpLoadSM();'>" : '') . "
+	</div>" . $fieldHidden['asmscmixer'];
+	$fieldSize['asmscmixer'] = 8;
+
+	$fieldHidden['asmshift'] = "<input type='hidden' name='txtShift' id='txtShift' value='" . $bpH($bpShift) . "'>";
+	$fieldHtml['asmshift'] = "
+	<span class='style1'>" . asm_label($FieldArray, 'asmshift') . asm_star($FieldArray, 'asmshift') . "</span>
+	<div class='field-control-wrap'><input type='text' name='txtShift' id='txtShift' value='" . $bpH($bpShift) . "' class='$inputClass' maxlength='20'></div>";
+	$fieldSize['asmshift'] = 4;
+
+	$fieldHidden['asmunit2total'] = "<input type='hidden' name='txtUnit2TotQty' id='txtUnit2TotQty' value='" . $bpH($bpUnit2Tot) . "'>";
+	$fieldHtml['asmunit2total'] = "
+	<span class='style1'>" . asm_label($FieldArray, 'asmunit2total') . asm_star($FieldArray, 'asmunit2total') . "</span>
+	<div class='field-control-wrap'><input type='text' name='txtUnit2TotQty' id='txtUnit2TotQty' value='" . $bpH($bpUnit2Tot) . "' readonly tabindex='-1' class='$inputClass'></div>";
+	$fieldSize['asmunit2total'] = 4;
+
+	$fieldHtml['asmdirectcost'] = "
+	<span class='style1'>" . asm_label($FieldArray, 'asmdirectcost') . asm_star($FieldArray, 'asmdirectcost') . "</span>
+	<div class='lookup-wrap field-control-wrap'>
+		<input type='text' name='txtDirectCost' id='txtDirectCost' value='" . $bpH($bpDirectCost) . "' readonly tabindex='-1' class='$inputClass' />
+		<button type='button' class='btn-top btn-top-system asm-inline-btn ml-1' id='btnClaculCost' name='btnClaculCost' onclick='bpCalcCost();return false;' title='Recalculate Direct Cost'>C</button>
+	</div>";
+	$fieldHidden['asmdirectcost'] = "<input type='hidden' name='txtDirectCost' id='txtDirectCost' value='" . $bpH($bpDirectCost) . "'>";
+	$fieldSize['asmdirectcost'] = 4;
+}
+
 /* ===================== render (access field setup order / sizes / hidden) ===================== */
 if ($jobCardHeaderHtml !== '') {
 	$fieldHtml['asmjobcard'] = "<span class='style1'>" . asm_label($FieldArray, 'asmjobcard') . "</span>"
@@ -2912,8 +2937,8 @@ echo "<button type='button' class='btn-top btn-top-system' id='btnAddSerial' nam
 if ($Production_extraInfo == 1 && $txtPrdId != '')
 echo "<button type='button' class='btn-top btn-top-system' id='btnXtraInfo' name='btnXtraInfo' onclick='AddInfo($txtPrdId); return false;' title='" . $FieldArray['asmbtnqatip']['FieldLabel'] . "'><i class='fa fa-plus'></i><span>" . $FieldArray['asmbtnqa']['FieldLabel'] . "</span></button>";
 if ($Module_BiscuitPacking == 1 && $txtPrdId != '') {
-	echo "<button type='button' class='btn-top btn-top-system' id='btnConsump' name='btnConsump' onclick='bpAddConsumption(); return false;' title='Consumption'><span>Consumption</span></button>";
-	echo "<button type='button' class='btn-top btn-top-system' id='btnAtt' name='btnAtt' onclick='bpOpenAttribute(); return false;' title='Attributes'><span>Attributes</span></button>";
+	echo "<button type='button' class='btn-top btn-top-system' id='btnConsump' name='btnConsump' onclick='bpAddConsumption(); return false;' title='Consumption'><i class='fa fa-bolt'></i></button>";
+	echo "<button type='button' class='btn-top btn-top-system' id='btnAtt' name='btnAtt' onclick='bpOpenAttribute(); return false;' title='Attributes'><i class='fa fa-tags'></i></button>";
 }
 if ($Module_BiscuitPacking == 1) {
 	echo "<script>
