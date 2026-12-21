@@ -1190,6 +1190,12 @@ if ($mode == "submitrecord" || $mode == "loadmaterials" || $mode == "submitrecor
 			$ErrorExists = 1;
 			$message = 'No recipe materials are active for this item on the production date.';
 		}
+		// $ItemQtyToBeProd is only read when a NEW header is created above; loading into an existing document left it empty (division by nothing). Same value the old build read from the item.
+		if (!isset($ItemQtyToBeProd) || !is_numeric($ItemQtyToBeProd) || (float)$ItemQtyToBeProd <= 0) {
+			$bpQr = mysqli_query($connection, "SELECT ifNull(Item_QtyToBeProduced, 1) FROM Items WHERE Item_Code = '" . mysqli_real_escape_string($connection, trim((string)$vPrdItemCode)) . "'");
+			$bpQw = $bpQr ? mysqli_fetch_row($bpQr) : null;
+			$ItemQtyToBeProd = ($bpQw && is_numeric($bpQw[0]) && (float)$bpQw[0] > 0) ? (float)$bpQw[0] : 1;
+		}
 		foreach ($packdt_list as $packdt_rows) {
 
 			$vItemCodePacked = $packdt_rows[0];
