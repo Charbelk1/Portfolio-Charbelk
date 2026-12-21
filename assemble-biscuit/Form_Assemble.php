@@ -2262,7 +2262,7 @@ if (empty($txtPrdId) && !$jobCardSource && $PRODMODE !== 'SEMI' && !empty($_GET[
 	$sbItem = mysqli_real_escape_string($connection, $sbItem);
 	$sbRow = null;
 	if ($sbItem !== '') {
-		$sbRes = mysqli_query($connection, "SELECT Item_Code, Item_Description FROM Items WHERE Item_Code='$sbItem' AND UPPER(TRIM(IFNULL(items_type,'')))='FINISHEDGOOD' LIMIT 1");
+		$sbRes = mysqli_query($connection, "SELECT Item_Code, Item_Description FROM Items WHERE Item_Code='$sbItem' AND " . prod_type_sql('Items') . "='FINISHEDGOOD' LIMIT 1");
 		$sbRow = $sbRes ? mysqli_fetch_row($sbRes) : null;
 	}
 	if ($sbRow) {
