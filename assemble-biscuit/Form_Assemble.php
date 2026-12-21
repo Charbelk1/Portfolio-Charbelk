@@ -2958,6 +2958,15 @@ if ($Module_BiscuitPacking == 1) {
 	function bpLoadSM(){
 		window.open('Form_LoadJobCardByPack.php?option=5', 'Form_LoadJobCardByPack', 'toolbar=no,location=no,status=yes,menubar=no,scrollbars=yes,resizable=yes,width=1150,height=600,top=100,left=10');
 	}
+	function bpSelectSM(id, packId){
+		var x = document.production;
+		if (!x || !x.txtSMId) return false;
+		x.txtSMId.value = id;
+		x.txtPackId.value = packId;
+		x.action = x.getAttribute('data-home') || 'Form_Assemble.php';
+		x.submit();
+		return true;
+	}
 	function bpAddConsumption(){
 		var x = document.production;
 		if (!x.txtPrdId.value) { alert('Save the production first'); return; }
