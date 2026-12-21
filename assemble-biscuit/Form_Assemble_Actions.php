@@ -1217,7 +1217,16 @@ if ($mode == "submitrecord" || $mode == "loadmaterials" || $mode == "submitrecor
 			// Biscuit Packing: a recipe line flagged "calculated" takes its quantity from the Packaging Weight Control of the Schedule Mixer
 			if ($bpSM != '' && !isset($packdt_rows['sbqty']) && $jobCardMaterialQuery === '') {
 				$bpCalc = bp_sm_calc_qty($connection, $vItemCode, $vPrdItemCode, $bpSM, $bpPack);
-				if ($bpCalc !== null) $vPackDtQty = $bpCalc;
+				if ($bpCalc !== null) {
+					// old rule: the divisor is the finished item's own Item_QtyToBeProduced, even when a recipe batch size replaced $ItemQtyToBeProd
+					if (!isset($bpFgBatch)) {
+						$bpFr = mysqli_query($connection, "select ifnull(Item_QtyToBeProduced,1) from items where Item_Code='" . mysqli_real_escape_string($connection, trim((string)$vPrdItemCode)) . "'");
+						$bpFw = $bpFr ? mysqli_fetch_row($bpFr) : array(1);
+						$bpFgBatch = ((float)$bpFw[0] > 0) ? (float)$bpFw[0] : 1;
+					}
+					// the loader divides by $ItemQtyToBeProd below, so scale to leave exactly (qty x weight) / item batch
+					$vPackDtQty = ((float)$ItemQtyToBeProd > 0) ? $bpCalc * (float)$ItemQtyToBeProd / $bpFgBatch : $bpCalc;
+				}
 			}
 			$vPrdDtaddQty   = 0;
 
