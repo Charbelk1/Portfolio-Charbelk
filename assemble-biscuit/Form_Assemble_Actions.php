@@ -4760,6 +4760,14 @@ if ($Module_BiscuitPacking == 1 && $SPrdId != '' && isset($_REQUEST['txtShift'])
 	mysqli_query($connection, "UPDATE Temp_Production SET production_Shift = '" . mysqli_real_escape_string($connection, $_REQUEST['txtShift']) . "', production_totUnit2Qty = " .
 		(is_numeric(isset($_REQUEST['txtUnit2TotQty']) ? $_REQUEST['txtUnit2TotQty'] : '') ? $_REQUEST['txtUnit2TotQty'] : 'NULL') . " WHERE Production_id = " . sprintf('%.0f', (float)$SPrdId));
 }
+if ($Module_BiscuitPacking == 1 && $SPrdId != '' && isset($_REQUEST['itemunit2val']) && in_array($mode, array('submitrecord', 'submitrecord-ajax'), true) && $ErrorExists == 0) {
+	$bpWhere = "Production_ID = " . sprintf('%.0f', (float)$SPrdId);
+	if (preg_match('/^\d+$/', (string)$SPrdDtId)) $bpWhere .= " AND ProductionDt_ID = " . $SPrdDtId;
+	else $bpWhere .= " AND Item_Code = '" . mysqli_real_escape_string($connection, trim($txtItemCode)) . "'";
+	mysqli_query($connection, "UPDATE temp_productiondt SET productiondt_ItemUnit2 = '" . mysqli_real_escape_string($connection, (string)$_REQUEST['itemunit2']) . "', productiondt_ItemUnit2Val = " .
+		(is_numeric($_REQUEST['itemunit2val']) ? $_REQUEST['itemunit2val'] : 0) . ", productiondt_ItemUnit2Qty = " . (is_numeric($_REQUEST['itemunit2val']) ? $_REQUEST['itemunit2val'] : 0) . " * ifNull(ProductionDt_Quantity,0) WHERE $bpWhere" .
+		(preg_match('/^\d+$/', (string)$SPrdDtId) ? '' : " ORDER BY ProductionDt_ID DESC LIMIT 1"));
+}
 if ($biscuitFromReport == 1) {
 	header("Location: ./" . $PRODHOME . "?actionmode=&mainaction=edit&txtPrdId=" . $SPrdId . "&message=" . urlencode($message));
 } else if ($mode == "post") {

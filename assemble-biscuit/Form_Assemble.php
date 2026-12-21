@@ -395,6 +395,7 @@ $Module_DirectStockPD = getCompanyConditionsvalue('Module_DirectStockPD', $_SESS
 $Module_Heatno = getCompanyConditionsvalue('Module_Heatno', $_SESSION['logincompany'], $_SESSION['dbLabel'], $connection);
 $Module_Sorderproduction = getCompanyConditionsvalue('Module_Sorderproduction', $_SESSION['logincompany'], $_SESSION['dbLabel'], $connection);
 $Module_BiscuitPacking = getCompanyConditionsvalue('Module_BiscuitPacking', $_SESSION['logincompany'], $_SESSION['dbLabel'], $connection);
+$bpShowUnit2 = 0;
 
 //Read From ProductionSetup Table
 $queryProductionSetup = " Select ifNull(DisableIdeal,0) As DisableIdeal, Currency_code As SetupDftCurrency, Warehouse_code As SetupDftWareHouse, " .
@@ -1309,6 +1310,14 @@ function SubmitRecordGrid(PIndex,filepath,formname,transid,dftorderby,orderby,mo
 		if(document.getElementById('R'+chkIndex).checked)
 			productionchecked = 1;
 	}
+	// Module_BiscuitPacking: Unit2 values of the row, shift and Unit2 total (only present when the module renders them)
+	var bpExtra = '';
+	if (document.getElementById('itemunit2['+PIndex+']'))
+		bpExtra += '&itemunit2='+encodeURIComponent(document.getElementById('itemunit2['+PIndex+']').value)+
+				   '&itemunit2qty='+encodeURIComponent(document.getElementById('itemunit2qty['+PIndex+']').value)+
+				   '&itemunit2val='+encodeURIComponent(document.getElementById('itemunit2val['+PIndex+']').value);
+	if (x.txtShift) bpExtra += '&txtShift='+encodeURIComponent(x.txtShift.value);
+	if (x.txtUnit2TotQty) bpExtra += '&txtUnit2TotQty='+encodeURIComponent(x.txtUnit2TotQty.value);
 	var  the_data = 'mode='+vMode+
 					'&mainmode='+x.mainaction.value+
 					'&SPrdId='+x.txtPrdId.value+
@@ -1337,7 +1346,7 @@ function SubmitRecordGrid(PIndex,filepath,formname,transid,dftorderby,orderby,mo
 					'&productiondt_heatno='+productiondt_heatno+
 					'&txtCostCentCodeDt='+costcentcodedt+
 					'&SaDtiniQty='+SaDtiniQty+'&SaDtaddQty='+SaDtaddQty+'&clientcode='+vClientCode+
-					'&SaDtitem_stage='+SaDtitem_stage+'&olditem='+olditem+'&productionchecked='+productionchecked;
+					'&SaDtitem_stage='+SaDtitem_stage+'&olditem='+olditem+'&productionchecked='+productionchecked+bpExtra;
 		
 
 	if (result == 1) {
@@ -2468,6 +2477,8 @@ if ($Module_BiscuitPacking == 1) {
 		while ($bpRes && ($bpRow = mysqli_fetch_row($bpRes))) $bpSMRef .= ($bpSMRef == '' ? '' : ',') . $bpRow[0];
 	}
 	$bpH = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES); };
+	$bpRes = mysqli_query($connection, 'select ifnull(showUnit2,0) from ProductionSetup');
+	if ($bpRes && ($bpRow = mysqli_fetch_row($bpRes))) $bpShowUnit2 = (int)$bpRow[0];
 
 }
 echo "<input type='hidden' name='txtRef' value='$txtRef' >";
@@ -2856,6 +2867,8 @@ echo "</div>"; // end col-md-custom-big
 $Parameters = array();
 $Parameters['Module_Pack'] = $Module_Pack;
 $Parameters['Module_DoubleUnit'] = $Module_DoubleUnit;
+$Parameters['Module_BiscuitPacking'] = $Module_BiscuitPacking;
+$Parameters['showUnit2'] = $bpShowUnit2;
 $Parameters['Module_Project'] = $Module_Project;
 $Parameters['Module_CostCenter'] = $Module_CostCenter;
 $Parameters['Module_ProjectDt'] = $Module_ProjectDt;
@@ -2956,6 +2969,38 @@ if ($Module_BiscuitPacking == 1) {
 		if (itemCode == '') { alert('Choose Item Code first!'); return; }
 		var types = x.txtRemark ? x.txtRemark.value : '';
 		window.open('SetAttribute.php?dtid=' + encodeURIComponent(x.txtPrdId.value) + '&porderid=' + encodeURIComponent(x.txtPrdId.value) + '&Transtype=' + encodeURIComponent(types) + '&itemCode=' + encodeURIComponent(itemCode) + '&attr=assemble&parent=1', 'Upload', 'toolbar=no,location=no,status=yes,menubar=no,scrollbars=yes,resizable=yes,width=700,height=450,top=100,left=100');
+	}
+	function bpUnit2Totals(index, dec){
+		var x = document.production;
+		var SPrdDtId = document.getElementById('prddtid['+index+']') ? document.getElementById('prddtid['+index+']').value : '';
+		var u2val = document.getElementById('itemunit2val['+index+']').value;
+		var qty = document.getElementById('prddtquantity['+index+']').value;
+		var xmlhttp = getXMLHttpRequest();
+		xmlhttp.onreadystatechange = function(){
+			if (xmlhttp.readyState==4 && xmlhttp.status==200) {
+				var data = xmlhttp.responseText.split('[BRK]');
+				document.getElementById('itemunit2qty['+index+']').value = parseFloat(u2val*qty) || 0;
+				if (x.txtUnit2TotQty) x.txtUnit2TotQty.value = (parseFloat(data[1]) || 0).toFixed(dec);
+				if (x.txtqtyill) x.txtqtyill.value = (parseFloat(data[2]) || 0).toFixed(dec);
+			}
+		};
+		xmlhttp.open('GET','Form_Assemble_Actions.php?mode=calculateQty2&SPrdId='+encodeURIComponent(x.txtPrdId.value)+'&SPrdDtId='+encodeURIComponent(SPrdDtId)+'&itemunit2val='+encodeURIComponent(u2val)+'&prddtquantity='+encodeURIComponent(qty)+'&txtPrdQty='+encodeURIComponent(x.txtPrdQty.value)+'&itemcode='+encodeURIComponent(document.getElementById('itemcode['+index+']').value));
+		xmlhttp.send();
+	}
+	function calculateNewQuantity(index, dec){ bpUnit2Totals(index, dec); }
+	function getUnit2Info(index, dec){
+		var itemCode = document.getElementById('itemcode['+index+']').value;
+		var xmlhttp = getXMLHttpRequest();
+		xmlhttp.onreadystatechange = function(){
+			if (xmlhttp.readyState==4 && xmlhttp.status==200) {
+				var data = xmlhttp.responseText.split('[BRK]');
+				document.getElementById('itemunit2['+index+']').value = data[1];
+				document.getElementById('itemunit2val['+index+']').value = data[2];
+				bpUnit2Totals(index, dec);
+			}
+		};
+		xmlhttp.open('GET','Form_Assemble_Actions.php?mode=getUnit2Info&item_code='+encodeURIComponent(itemCode));
+		xmlhttp.send();
 	}
 	function bpCalcCost(){
 		var x = document.production;
